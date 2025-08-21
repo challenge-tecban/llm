@@ -1,3 +1,22 @@
-env
-__pycache__
+# Env files
+.env
+.env.*
+*.env
+
+# Python caches/bytecode
+__pycache__/
+**/__pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+
+# Editors/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
