@@ -12,7 +12,7 @@ from langchain_core.runnables import Runnable
 load_dotenv()
 
 class LLM:
-    def __init__(self, model_name: str, temperature: float = 0.5, api_key: Optional[str] = None, max_tokens: Optional[int] = None):
+    def __init__(self, model_name: str, temperature: float = 0.2, api_key: Optional[str] = None, max_tokens: Optional[int] = None, request_timeout: Optional[int] = None):
         api_key = api_key or os.getenv("OPENAI_API_KEY")
         if not api_key:
             raise EnvironmentError("environment variable OPENAI_API_KEY is required but not set.")
@@ -24,6 +24,9 @@ class LLM:
         if max_tokens is not None:
             # langchain-openai forwards this to OpenAI as max_completion_tokens on new SDKs
             kwargs["max_tokens"] = max_tokens
+        if request_timeout is not None:
+            # Set timeout for OpenAI API requests
+            kwargs["timeout"] = request_timeout
         self.client = ChatOpenAI(**kwargs)
 
 

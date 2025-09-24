@@ -69,16 +69,195 @@ def load_chat_prompt_from_yaml(file_path: str) -> ChatPromptTemplate:
 
     return ChatPromptTemplate.from_messages(messages)
 
-def collect_transactions(urls):
-        txs = []
-        for url in urls:
-            response = requests.get(url)
+def collect_transactions(urls, timeout=60):
+    """
+    Collect transactions from multiple URLs with timeout handling
+    """
+    txs = []
+    for url in urls:
+        try:
+            response = requests.get(url, timeout=timeout)
             if response.status_code == 200:
                 data = response.json()
-                txs.extend(data.get("result", []))
+                result = data.get("result", [])
+                if isinstance(result, list):
+                    txs.extend(result)
+                else:
+                    print(f"Unexpected result format from: {url}")
             else:
-                print(f"Erro na requisição: {url}")
-        return {"transactions": txs}
+                print(f"HTTP {response.status_code} error for: {url}")
+        except requests.exceptions.Timeout:
+            print(f"Timeout ({timeout}s) reached for: {url}")
+        except requests.exceptions.RequestException as e:
+            print(f"Request error for {url}: {str(e)}")
+        except Exception as e:
+            print(f"Unexpected error for {url}: {str(e)}")
+    
+    return {"transactions": txs}
+
+def ultra_compact_transactions(data: Dict[str, Any], limit: int = 15) -> Dict[str, Any]:
+    """
+    Ultra-compact transaction data that preserves essential analysis fields.
+    Returns structured data that agents can analyze while minimizing token usage.
+    """
+    try:
+        txs = []
+        if isinstance(data, dict):
+            txs = data.get("transactions", []) or []
+        
+        if not txs:
+            return {
+                "transactions": [],
+                "summary": {"total": 0, "message": "No transaction data available"}
+            }
+        
+        # Take only the most recent transactions but preserve essential fields
+        recent_txs = txs[:limit]
+        
+        # Extract key data while preserving analysis capability
+        compact_txs = []
+        values = []
+        recipients = set()
+        timestamps = []
+        errors = 0
+        
+        for tx in recent_txs:
+            # Keep essential fields for analysis - NO TRUNCATION
+            compact_tx = {
+                "hash": tx.get("hash", ""),  # Hash completo
+                "from": tx.get("from", ""),  # Endereço completo
+                "to": tx.get("to", ""),      # Endereço completo
+                "value": tx.get("value", "0"),
+                "timeStamp": tx.get("timeStamp", ""),
+                "isError": tx.get("isError", "0")
+            }
+            
+            # Additional fields if available
+            if tx.get("tokenSymbol"):
+                compact_tx["tokenSymbol"] = tx.get("tokenSymbol")
+            if tx.get("blockNumber"):
+                compact_tx["blockNumber"] = tx.get("blockNumber")
+            
+            compact_txs.append(compact_tx)
+            
+            # Collect statistics
+            if tx.get("value"):
+                try:
+                    val = int(tx["value"]) if tx["value"] else 0
+                    values.append(val)
+                except:
+                    pass
+            
+            if tx.get("to"):
+                recipients.add(tx["to"])
+            
+            if tx.get("timeStamp"):
+                timestamps.append(tx["timeStamp"])
+                
+            if tx.get("isError") == "1":
+                errors += 1
+        
+        # Create summary for additional context
+        summary = {
+            "total_available": len(txs),
+            "analyzed_sample": len(recent_txs),
+            "unique_recipients": len(recipients),
+            "value_stats": {
+                "max": max(values) if values else 0,
+                "min": min(values) if values else 0,
+                "avg": sum(values) // len(values) if values else 0
+            },
+            "error_count": errors,
+            "time_range": {
+                "latest": max(timestamps) if timestamps else "",
+                "oldest": min(timestamps) if timestamps else ""
+            }
+        }
+        
+        return {
+            "transactions": compact_txs,
+            "summary": summary
+        }
+        
+    except Exception as e:
+        return {
+            "transactions": [],
+            "summary": {"total": 0, "error": f"Processing failed: {str(e)[:100]}"}
+        }
+
+def emergency_compact_transactions(data: Dict[str, Any], limit: int = 5) -> Dict[str, Any]:
+    """
+    Emergency compact transaction data that still provides analysis capability.
+    Extreme token conservation while preserving minimal analysis data.
+    """
+    try:
+        txs = []
+        if isinstance(data, dict):
+            txs = data.get("transactions", []) or []
+        
+        if not txs:
+            return {
+                "transactions": [],
+                "summary": {"total": 0, "message": "No data for emergency analysis"}
+            }
+        
+        # Only analyze first few transactions but keep essential structure
+        sample = txs[:limit]
+        
+        # Keep minimal but analyzable transaction data
+        minimal_txs = []
+        recipients = set()
+        values = []
+        timestamps = []
+        
+        for tx in sample:
+            minimal_tx = {
+                "hash": tx.get("hash", ""),      # Hash completo
+                "from": tx.get("from", ""),      # Endereço completo
+                "to": tx.get("to", ""),          # Endereço completo
+                "value": tx.get("value", "0"),
+                "timeStamp": tx.get("timeStamp", "")
+            }
+            minimal_txs.append(minimal_tx)
+            
+            if tx.get("to"):
+                recipients.add(tx["to"])
+            if tx.get("value"):
+                try:
+                    values.append(int(tx["value"]))
+                except:
+                    pass
+            if tx.get("timeStamp"):
+                timestamps.append(tx["timeStamp"])
+        
+        # Pattern detection for analysis
+        pattern = "normal"
+        if len(txs) > 100:
+            pattern = "high_volume"
+        elif len(recipients) == 1:
+            pattern = "single_recipient"
+        elif len(recipients) > len(sample) * 0.8:
+            pattern = "scattered"
+        
+        summary = {
+            "total_available": len(txs),
+            "emergency_sample": len(sample),
+            "pattern": pattern,
+            "unique_recipients": len(recipients),
+            "max_value": max(values) if values else 0,
+            "activity_detected": len(timestamps) > 0
+        }
+        
+        return {
+            "transactions": minimal_txs,
+            "summary": summary
+        }
+        
+    except Exception:
+        return {
+            "transactions": [],
+            "summary": {"total": 0, "error": "emergency_processing_failed"}
+        }
 
 def shrink_movimentacao_for_prompt(data: Dict[str, Any], limit: int = 120) -> str:
     """Return a compact JSON string summarizing the movimentacao.

@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 import os
 from utils.utils import collect_transactions
+from config import ETHERSCAN_API_TIMEOUT
 from typing import Dict, Any
 
 load_dotenv()
@@ -30,8 +31,8 @@ def fetch_data_as_json(address: str = "0x4e83362442b8d1bec281594cea3050c8eb01311
         f"{api_url}module=account&action=tokentx&address={address}&sort=desc&apikey={etherscan_api_key}"
     ]
 
-    movimentacao = collect_transactions(urls_movimentation)
-    temporal = collect_transactions(temporary_urls)
-    address = collect_transactions(urls_address)
-    tokens = collect_transactions(urls_tokens)
+    movimentacao = collect_transactions(urls_movimentation, timeout=ETHERSCAN_API_TIMEOUT)
+    temporal = collect_transactions(temporary_urls, timeout=ETHERSCAN_API_TIMEOUT)
+    address = collect_transactions(urls_address, timeout=ETHERSCAN_API_TIMEOUT)
+    tokens = collect_transactions(urls_tokens, timeout=ETHERSCAN_API_TIMEOUT)
     return movimentacao, temporal, address, tokens
